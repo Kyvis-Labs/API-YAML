@@ -2,54 +2,106 @@ version: 1
 
 api:
   name: UniFi Network
-  description: Interfaces with UniFi Network by Ubiquiti Networks
-  version: 1.0.0
-  author: 
+  description: Connected clients and devices from a UniFi Network console, through its API key (Integration API)
+  version: 2.0.0
+  author:
     name: Travis Cox
     email: travis@kyvislabs.com
-    url: https://github.com/Kyvis-Labs/API-YAML/UniFiNetwork
-    
+    url: https://github.com/Kyvis-Labs/API-YAML/tree/main/unifi_network
+
+# UniFi consoles use a self-signed certificate.
 httpsVerification: false
 
 variables:
   baseUrl:
     required: true
-    
-authType: 
-  type: session
-  url: "{{var::baseUrl}}/api/auth/login"
-  params:
-    - name: remember
-      value: true
-  
+  apiKey:
+    required: true
+    sensitive: true
+  site:
+    required: true
+    default: default
+
+headers:
+  - key: X-API-KEY
+    value: "{{var::apiKey}}"
+  - key: Accept
+    value: application/json
+
 functions:
+  # Finds the site (by its short name, "default" for most consoles), then reads its clients and devices.
+  sites:
+    url: "{{var::baseUrl}}/proxy/network/integration/v1/sites"
+    method: get
+    responseType: json
+    pagination:
+      items: "$.data"
+      limit: 200
+      total: "$.totalCount"
+    schedule:
+      type: timer
+      duration: 30
+      unit: seconds
+    actions:
+      - action: tag
+        path: "{{var::apiName}}"
+        type: document
+        tagName: Sites
+        filter: "{{jsonPath::$.data}}"
+      - action: function
+        type: condition
+        items: "{{jsonPath::$.data[*]}}"
+        conditionKey: "{{jsonPath::item::$.internalReference}}"
+        conditionOperator: EQ
+        conditionValue: "{{var::site}}"
+        trueFunction: clients
+        variables:
+          - name: siteId
+            value: "{{jsonPath::item::$.id}}"
+      - action: function
+        type: condition
+        items: "{{jsonPath::$.data[*]}}"
+        conditionKey: "{{jsonPath::item::$.internalReference}}"
+        conditionOperator: EQ
+        conditionValue: "{{var::site}}"
+        trueFunction: devices
+        variables:
+          - name: siteId
+            value: "{{jsonPath::item::$.id}}"
+
+  # Every connected client (wired, wireless, VPN), as one Document tag: Clients.
   clients:
-    url: "{{var::baseUrl}}/proxy/network/api/s/default/stat/sta"
+    url: "{{var::baseUrl}}/proxy/network/integration/v1/sites/{{var::handler.siteId}}/clients"
     method: get
-    schedule:
-      type: timer
-      duration: 5
-      unit: minutes
+    responseType: json
+    pagination:
+      items: "$.data"
+      limit: 200
+      total: "$.totalCount"
     actions:
       - action: tag
-        path: "{{var::apiName}}/data/clients"
+        path: "{{var::apiName}}"
+        type: document
+        tagName: Clients
         filter: "{{jsonPath::$.data}}"
-        type: jsonExpand
-        rename:
-          - items: "{{jsonPath::$.[*]}}"
-            name: "{{jsonPath::item::$.name}}"
+      - action: tag
+        path: "{{var::apiName}}"
+        type: text
+        tagName: ClientCount
+        filter: "{{jsonPath::$.totalCount}}"
+
+  # The site's UniFi devices (gateways, switches, access points), as one Document tag: Devices.
   devices:
-    url: "{{var::baseUrl}}/proxy/network/api/s/default/stat/device"
+    url: "{{var::baseUrl}}/proxy/network/integration/v1/sites/{{var::handler.siteId}}/devices"
     method: get
-    schedule:
-      type: timer
-      duration: 5
-      unit: minutes
+    responseType: json
+    pagination:
+      items: "$.data"
+      limit: 200
+      total: "$.totalCount"
     actions:
       - action: tag
-        path: "{{var::apiName}}/data/devices"
+        path: "{{var::apiName}}"
+        type: document
+        tagName: Devices
         filter: "{{jsonPath::$.data}}"
-        type: jsonExpand
-        rename:
-          - items: "{{jsonPath::$.[*]}}"
-            name: "{{jsonPath::item::$.name}}"
