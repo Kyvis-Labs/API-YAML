@@ -12,8 +12,8 @@ provider:
 | `[API]UniFi Network/Sites` | Document: the console's sites |
 | `[API]UniFi Network/Functions/clients/Status/LastSuccess` | When the client list was last read |
 
-Lists are read a page at a time (200 per page) until every client is in, so it needs API
-Client module 3.0 or later (Ignition 2027), which adds `pagination` and the `LastSuccess` status tag.
+Lists are read a page at a time (200 per page) until every client is in, so it needs the API
+Client module for Ignition 2027.2 or later, which has `pagination` and the `LastSuccess` status tag.
 
 The Location module's **API Client** network source reads `Clients` to make people Home when
 their phone joins the home Wi-Fi.
